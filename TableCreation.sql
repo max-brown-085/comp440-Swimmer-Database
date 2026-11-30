@@ -1,0 +1,5 @@
+CREATE TABLE SWIMMER (
+	SwimmerID INT PRIMARY KEY,
+    SwimmerName VARCHAR(100) NOT NULL,
+    Swimmer
+)
