@@ -5,4 +5,4 @@ ADD CONSTRAINT chk_minute_range
 ADD CONSTRAINT chk_second_range
 	CHECK (Seconds <= 59 AND Seconds >= 0),
 ADD CONSTRAINT chk_millisecond_range
-	CHECK (Milliseconds <= 999 AND Milliseconds >= 0)
+	CHECK (Milliseconds <= 999 AND Milliseconds >= 0);
