@@ -7,7 +7,10 @@ CREATE TABLE Swimmer (
 CREATE TABLE Meet (
 	MeetID INT PRIMARY KEY,
     MeetName VARCHAR(100) NOT NULL,
-    Location VARCHAR(100) NOT NULL,
+    StreetAddress VARCHAR(100) NOT NULL,
+    City VARCHAR(100) NOT NULL,
+    State VARCHAR(2) NOT NULL,
+    ZIP VARCHAR(5) NOT NULL,
     StartDate DATE NOT NULL,
     EndDate DATE NOT NULL
 );
