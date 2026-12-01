@@ -284,3 +284,157 @@ VALUES
     (8, 10, 103, 10, 12, 670, FALSE);
     
 -- Demonstration Queries
+-- Query 1
+SELECT
+	S.SwimmerID,
+	S.SwimmerName,
+	M.MeetName,
+	E.Stroke,
+	E.Distance,	
+	CONCAT(
+		LPAD(R.Minutes, 2, '0'), ':',
+		LPAD(R.Seconds, 2, '0'), '.',
+		LPAD(R.Milliseconds, 3, '0')
+	) AS RaceTime
+FROM Race R
+JOIN Swimmer S
+	ON R.SwimmerID = S.SwimmerID
+JOIN Meet M
+	ON R.MeetID = M.MeetID
+JOIN `Event` E
+	ON R.EventID = E.EventID
+WHERE M.MeetID = 101
+ORDER BY S.SwimmerName, E.EventID;
+-- Query 2
+SELECT 
+	S.SwimmerName,
+	M.MeetName,
+	M.StartDate,
+	E.Stroke, 
+	E.Distance,
+	CONCAT(
+		LPAD(R.Minutes, 2, '0'), ';',
+		LPAD(R.Seconds, 2, '0'), '.',
+		LPAD(R.Milliseconds, 3, '0')
+	) AS RaceTime,
+	R.IsDisqualified
+FROM Race R
+JOIN Swimmer S
+	ON R.SwimmerID = S.SwimmerID
+JOIN Meet M
+	ON R.MeetID = M.MeetID
+JOIN `Event` E
+	ON R.EventID = E.EventID
+WHERE S.SwimmerID = 1
+ORDER BY M.StartDate DESC, E.EventID;
+-- Query 3
+SELECT 
+	E.EventID,
+	E.Stroke,
+	E.Distance,
+	E.Gender,
+	E.MinAge,
+	E.MaxAge,
+	Count(*) AS TotalRaces,
+	ROUND(
+		AVG(
+			R.Minutes * 60
+			+ R.Seconds
+			+ R.Milliseconds / 1000.0
+		),
+		3
+	) AS AverageSeconds
+FROM `Event` E
+JOIN Race R 
+	ON E.EventID = R.EventID
+WHERE R.IsDisqualified = FALSE
+GROUP BY
+	E.EventID,
+	E.Stroke,
+	E.Distance,
+	E.Gender,
+	E.MinAge,
+	E.MaxAge
+ORDER BY E.EventID;
+-- Query 4
+SELECT
+T.TeamID,
+T.TeamName,
+COUNT(ST.SwimmerID) AS TotalSwimmers
+FROM Team T
+LEFT JOIN Swimmer_Team ST
+ON T.TeamID = ST.TeamID
+AND ST.LeaveDate IS NULL
+GROUP BY
+T.TeamID,
+T.TeamName
+ORDER BY TotalSwimmers DESC;
+-- Query 5
+SELECT
+    S.SwimmerName,
+    M.MeetName,
+    E.Stroke,
+    E.Distance,
+    CONCAT(
+        LPAD(R.Minutes, 2, '0'), ':',
+        LPAD(R.Seconds, 2, '0'), '.',
+        LPAD(R.Milliseconds, 3, '0')
+    ) AS RaceTime
+FROM Race R
+JOIN Swimmer S
+    ON R.SwimmerID = S.SwimmerID
+JOIN Meet M
+    ON R.MeetID = M.MeetID
+JOIN `Event` E
+    ON R.EventID = E.EventID
+WHERE R.IsDisqualified = FALSE
+AND (
+    R.Minutes * 60
+    + R.Seconds
+    + R.Milliseconds / 1000.0
+) <
+(
+    SELECT AVG(
+        R2.Minutes * 60
+        + R2.Seconds
+        + R2.Milliseconds / 1000.0
+    )
+    FROM Race R2
+    WHERE R2.EventID = R.EventID
+    AND R2.MeetID = R.MeetID
+    AND R2.IsDisqualified = FALSE
+)
+ORDER BY
+    R.Minutes,
+    R.Seconds,
+    R.Milliseconds;
+-- Query 6
+SELECT
+    S.SwimmerID,
+    S.SwimmerName,
+    E.Stroke,
+    E.Distance,
+    E.Gender,
+    E.MinAge,
+    E.MaxAge,
+    CONCAT(
+        LPAD(R.Minutes, 2, '0'), ':',
+        LPAD(R.Seconds, 2, '0'), '.',
+        LPAD(R.Milliseconds, 3, '0')
+    ) AS RaceTime
+FROM Race R
+JOIN Swimmer S
+    ON R.SwimmerID = S.SwimmerID
+JOIN `Event` E
+    ON R.EventID = E.EventID
+WHERE E.Stroke = 'freestyle'
+AND E.Distance = 1000
+AND E.Gender = 'male'
+AND E.MinAge = 10
+AND E.MaxAge IS NULL
+AND R.IsDisqualified = FALSE
+ORDER BY
+    R.Minutes,
+    R.Seconds,
+    R.Milliseconds;
+
