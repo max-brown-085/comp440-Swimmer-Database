@@ -77,7 +77,7 @@ CREATE TABLE Race (
     MeetID INT,
     Minutes INT NOT NULL,
     Seconds INT NOT NULL,
-    Miliseconds INT NOT NULL,
+    Milliseconds INT NOT NULL,
     IsDisqualified BOOL NOT NULL,
     PRIMARY KEY (SwimmerID, EventID, MeetID),
     CONSTRAINT fk_swimmer_race
