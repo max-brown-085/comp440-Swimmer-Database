@@ -35,7 +35,7 @@ CREATE TABLE Coach (
 CREATE TABLE Swimmer_Team (
 	SwimmerID INT,
     JoinDate DATE,
-    TeamID INT,
+    TeamID INT NOT NULL,
     LeaveDate DATE,
     PRIMARY KEY (SwimmerID, JoinDate),
     CONSTRAINT fk_swimmer_team
@@ -60,7 +60,7 @@ CREATE TABLE Coach_Team (
 );
 CREATE TABLE Coach_Swimmer (
 	SwimmerID INT PRIMARY KEY,
-    CoachID INT,
+    CoachID INT NOT NULL,
     CONSTRAINT fk_swimmer_coach
 		FOREIGN KEY (SwimmerID) 
         REFERENCES SWIMMER(SwimmerID),
@@ -72,10 +72,10 @@ CREATE TABLE Race (
 	SwimmerID INT,
     EventID INT,
     MeetID INT,
-    Minutes INT,
-    Seconds INT,
-    Miliseconds INT,
-    IsDisqualified BOOL,
+    Minutes INT NOT NULL,
+    Seconds INT NOT NULL,
+    Miliseconds INT NOT NULL,
+    IsDisqualified BOOL NOT NULL,
     PRIMARY KEY (SwimmerID, EventID, MeetID),
     CONSTRAINT fk_swimmer_race
 		FOREIGN KEY (SwimmerID)
