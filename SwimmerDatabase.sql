@@ -467,6 +467,7 @@ VALUES
 -- Demonstration Queries
 
 -- Query 1
+-- All swimmers and event they swam at a specified meet
 SELECT
 	S.SwimmerID,
 	S.SwimmerName,
@@ -489,6 +490,8 @@ WHERE M.MeetID = 101
 ORDER BY S.SwimmerName, E.EventID;
 
 -- Query 2
+-- Times specified swimmer raced a specified event
+-- Race history for one event
 SELECT 
 	S.SwimmerName,
 	M.MeetName,
@@ -512,6 +515,7 @@ WHERE S.SwimmerID = 1
 ORDER BY M.StartDate DESC, E.EventID;
 
 -- Query 3
+-- Average race time for all events
 SELECT 
 	E.EventID,
 	E.Stroke,
@@ -536,6 +540,7 @@ GROUP BY
 ORDER BY E.EventID;
 
 -- Query 4
+-- Number of swimemrs on each team
 SELECT
 T.TeamID,
 T.TeamName,
@@ -548,7 +553,9 @@ GROUP BY
 T.TeamID,
 T.TeamName
 ORDER BY TotalSwimmers DESC;
+
 -- Query 5
+-- Races faster than average for each event at a meet
 SELECT
     S.SwimmerName,
     M.MeetName,
@@ -578,6 +585,7 @@ AND
 ORDER BY R.RaceTimeMs;
 
 -- Query 6
+-- Race histoty for the specified event
 SELECT
     S.SwimmerID,
     S.SwimmerName,
@@ -600,7 +608,8 @@ WHERE E.EventID = 1
 AND R.IsDisqualified = FALSE
 ORDER BY R.RaceTimeMs;
 
--- Query 7: Which swimmers have at least three valid races, and for which current team?
+-- Query 7 
+-- Which swimmers have at least three valid races, and for which current team?
 SELECT
     S.SwimmerName,
     T.TeamName,
@@ -621,7 +630,8 @@ GROUP BY
 HAVING COUNT(*) >= 3
 ORDER BY ValidRaces DESC, S.SwimmerName;
 
--- Query 8: What is each swimmer's personal best in each event?
+-- Query 8 
+-- What is each swimmer's personal best in each event?
 SELECT
     S.SwimmerName,
     E.Stroke,
@@ -758,15 +768,18 @@ INSERT INTO Meet_Event
 VALUES 
 	(1, 106);
     
-START TRANSACTION;
-INSERT INTO Race 
-	(SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
-VALUES 
-	(1, 1, 106, 36000, FALSE);
-INSERT INTO Race 
-	(SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
-VALUES 
-	(999, 1, 106, 37000, FALSE);
-ROLLBACK;
-SELECT COUNT(*) FROM Race WHERE MeetID = 106;
+-- Run these individually
+-- START TRANSACTION;
+-- INSERT INTO Race 
+-- 	(SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
+-- VALUES 
+-- 	(1, 1, 106, 36000, FALSE);
+
+-- INSERT INTO Race 
+-- 	(SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
+-- VALUES 
+-- 	(999, 1, 106, 37000, FALSE);
+
+-- ROLLBACK;
+-- SELECT COUNT(*) FROM Race WHERE MeetID = 106;
 
