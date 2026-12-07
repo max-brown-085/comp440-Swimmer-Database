@@ -1,4 +1,5 @@
 -- Database setup
+DROP DATABASE swimmer_database;
 CREATE DATABASE swimmer_database;
 USE swimmer_database;
 
@@ -80,9 +81,8 @@ CREATE TABLE Race (
 	SwimmerID INT,
     EventID INT,
     MeetID INT,
-    Minutes INT NOT NULL,
-    Seconds INT NOT NULL,
-    Milliseconds INT NOT NULL,
+    -- Changed time to be single value that represents time in milliseconds
+    Time INT NOT NULL,
     IsDisqualified BOOL NOT NULL,
     PRIMARY KEY (SwimmerID, EventID, MeetID),
     CONSTRAINT fk_swimmer_race
@@ -108,18 +108,16 @@ CREATE TABLE Meet_Event (
 );
 
 -- Constraints
--- Time is in correct range
+-- Removed minute and second constraints because they were removed for one single time
 ALTER TABLE Race
-ADD CONSTRAINT chk_minute_range
-	CHECK (Minutes <= 59 AND Minutes >= 0),
-ADD CONSTRAINT chk_second_range
-	CHECK (Seconds <= 59 AND Seconds >= 0),
-ADD CONSTRAINT chk_millisecond_range
-	CHECK (Milliseconds <= 999 AND Milliseconds >= 0);
+ADD CONSTRAINT check_time
+	CHECK (Time >= 0);
+
 -- Correct range for age
 ALTER TABLE Event
 ADD CONSTRAINT chk_minage_maxage
 	CHECK (MinAge <= MaxAge);
+
 -- Sample Data    
 INSERT INTO Swimmer 
 	(SwimmerID, SwimmerName, DOB, Gender)
@@ -437,4 +435,23 @@ ORDER BY
     R.Minutes,
     R.Seconds,
     R.Milliseconds;
+    
+
+-- Indexes
+
+-- Easier to find personal best time for an event
+CREATE INDEX idx_swimmer_time
+ON Race (SwimmerID, EventID, isDisqualified, Time);
+
+-- Used to find best times in a certain event. Records or leaderboard.
+CREATE INDEX idx_event_time
+ON Race (EventID, isDisqualified, Time);
+
+-- Used for meet results
+CREATE INDEX idx_meet_event_time
+ON Race (MeetID, EventID, isDisqualified, Time);
+
+-- Used for meets during a certain timeframe
+CREATE INDEX idx_meet_date
+ON Meet (StartDate, EndDate)
 
