@@ -1,5 +1,5 @@
 -- Database setup
-DROP DATABASE swimmer_database;
+DROP DATABASE IF EXISTS swimmer_database;
 CREATE DATABASE swimmer_database;
 USE swimmer_database;
 
@@ -43,7 +43,7 @@ CREATE TABLE Coach (
 );
 CREATE TABLE Swimmer_Team (
 	SwimmerID INT,
-    JoinDate DATE,
+    JoinDate DATE NOT NULL,
     TeamID INT NOT NULL,
     LeaveDate DATE,
     PRIMARY KEY (SwimmerID, JoinDate),
@@ -57,7 +57,7 @@ CREATE TABLE Swimmer_Team (
 CREATE TABLE Coach_Team (
 	CoachID INT,
     TeamID INT,
-    JoinDate DATE,
+    JoinDate DATE NOT NULL,
     LeaveDate DATE,
     PRIMARY KEY (CoachID, TeamID, JoinDate),
     CONSTRAINT fk_coach_team
@@ -82,7 +82,7 @@ CREATE TABLE Race (
     EventID INT,
     MeetID INT,
     -- Changed time to be single value that represents time in milliseconds
-    Time INT NOT NULL,
+    RaceTimeMs INT NOT NULL,
     IsDisqualified BOOL NOT NULL,
     PRIMARY KEY (SwimmerID, EventID, MeetID),
     CONSTRAINT fk_swimmer_race
@@ -109,53 +109,190 @@ CREATE TABLE Meet_Event (
 
 -- Constraints
 -- Removed minute and second constraints because they were removed for one single time
-ALTER TABLE Race
-ADD CONSTRAINT check_time
-	CHECK (Time >= 0);
 
--- Correct range for age
+-- Valid meet dates
+ALTER TABLE Meet
+ADD CONSTRAINT chk_meet_dates
+	CHECK (StartDate <= EndDate);
+    
+-- Valid distance
 ALTER TABLE Event
-ADD CONSTRAINT chk_minage_maxage
-	CHECK (MinAge <= MaxAge);
+ADD CONSTRAINT chk_event_distance
+	CHECK (
+		Distance > 0
+        AND MOD(Distance, 25) = 0
+    );
+    
+-- Valid age range
+ALTER TABLE Event
+ADD CONSTRAINT chk_event_ages
+	CHECK (
+		MinAge >= 5
+        AND (MaxAge IS NULL OR MaxAge >= MinAge)
+    );
+    
+ALTER TABLE Coach_Team
+ADD CONSTRAINT chk_coach_team_dates
+CHECK (
+	LeaveDate IS NULL OR JoinDate < LeaveDate
+);
+
+-- Event offered at meet only can be swum
+ALTER TABLE Race
+ADD CONSTRAINT fk_race_meet_event
+FOREIGN KEY (EventID, MeetID)
+REFERENCES Meet_Event (EventID, MeetID);
+
+ALTER TABLE Race
+ADD CONSTRAINT chk_race_time
+CHECK (RaceTimeMS > 0);
+
+-- Trigger for team overlap
+DELIMITER //
+CREATE TRIGGER prevent_team_overlap_insert
+BEFORE INSERT ON Swimmer_Team
+FOR EACH ROW
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM Swimmer_Team ST
+        WHERE ST.SwimmerID = NEW.SwimmerID
+          AND ST.JoinDate < COALESCE(NEW.LeaveDate, '9999-12-31')
+          AND COALESCE(ST.LeaveDate, '9999-12-31') > NEW.JoinDate
+    ) THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT =
+            'A swimmer cannot belong to two teams at the same time';
+    END IF;
+END//
+DELIMITER ;
+
+-- Trigger for swimmer having coach team and swimmer team match
+DELIMITER //
+CREATE TRIGGER check_swimmer_coach_team
+BEFORE INSERT ON Coach_Swimmer
+FOR EACH ROW
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM Swimmer_Team ST
+        JOIN Coach_Team CT
+            ON ST.TeamID = CT.TeamID
+        WHERE ST.SwimmerID = NEW.SwimmerID
+          AND CT.CoachID = NEW.CoachID
+          AND ST.LeaveDate IS NULL
+          AND CT.LeaveDate IS NULL
+    ) THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT =
+            'The swimmer and coach must currently belong to the same team';
+    END IF;
+END//
+DELIMITER ;
 
 -- Sample Data    
-INSERT INTO Swimmer 
-	(SwimmerID, SwimmerName, DOB, Gender)
-VALUES 
-	(1, 'Ava Martinez', '2012-03-18', 'female'),
-	(2, 'Liam Johnson', '2010-07-09', 'male'), 
-	(3, 'Sofia Chen', '2012-11-21', 'female'),
-	(4, 'Noah Williams', '2009-05-30', 'male'),
-	(5, 'Mia Thompson', '2013-01-14', 'female'),
-	(6, 'Emma Davis', '2012-09-02', 'female'),
-	(7, 'Olivia Garcia', '2010-12-26', 'female'),
-	(8, 'Lucas Brown', '2012-06-11', 'male'),
-	(9, 'Jackson Miller', '2011-04-25', 'male'),
-	(10, 'Chloe Wilson', '2011-10-03', 'female');
-INSERT INTO Event (EventID, Stroke, Distance, Gender, MinAge, MaxAge)
-VALUES 
-	(1, 'freestyle', 50, 'female', 11, 12),
-    (2, 'freestyle', 50, 'male', 11, 12),
-    (3, 'backstroke', 100, 'female', 13, null),
-    (4, 'butterfly', 200, 'male', 13, 14),
-    (5, 'individual medley', 100, 'female', 5, 8),
-    (6, 'breaststroke', 200, 'male', 13, null),
-    (7, 'freestyle', 1650, 'female', 13, null),
-    (8, 'individual medley', 400, 'male', 15, 16),
-    (9, 'freestyle', 50, 'female', 13, 14),
-    (10, 'freestyle', 1000, 'male', 10, null);
+INSERT INTO Swimmer
+    (SwimmerID, SwimmerName, DOB, Gender)
+VALUES
+-- Ages 5–8
+(1, 'Ava Martinez', '2017-03-18', 'female'),
+(2, 'Liam Johnson', '2018-07-09', 'male'),
+(3, 'Sofia Chen', '2018-11-21', 'female'),
+(4, 'Noah Williams', '2019-05-30', 'male'),
+(5, 'Mia Thompson', '2019-01-14', 'female'),
+(6, 'Ethan Davis', '2020-02-02', 'male'),
+
+-- Ages 9–10
+(7, 'Olivia Garcia', '2015-12-26', 'female'),
+(8, 'Lucas Brown', '2015-06-11', 'male'),
+(9, 'Chloe Wilson', '2016-10-03', 'female'),
+(10, 'Jackson Miller', '2016-04-25', 'male'),
+(11, 'Emma Taylor', '2016-09-02', 'female'),
+(12, 'Benjamin Moore', '2015-02-15', 'male'),
+
+-- Ages 11–12
+(13, 'Grace Anderson', '2013-12-26', 'female'),
+(14, 'Henry Thomas', '2013-05-30', 'male'),
+(15, 'Lily Jackson', '2014-06-11', 'female'),
+(16, 'James White', '2014-04-25', 'male'),
+(17, 'Ella Harris', '2013-10-03', 'female'),
+(18, 'William Martin', '2014-09-02', 'male'),
+
+-- Ages 13 and older
+(19, 'Scarlett Thompson', '2011-03-18', 'female'),
+(20, 'Daniel Garcia', '2010-07-09', 'male'),
+(21, 'Victoria Clark', '2012-11-21', 'female'),
+(22, 'Matthew Lewis', '2011-05-30', 'male'),
+(23, 'Natalie Walker', '2012-01-14', 'female'),
+(24, 'Alexander Hall', '2010-02-15', 'male');
+
+INSERT INTO Event 
+	(EventID, Stroke, Distance, Gender, MinAge, MaxAge)
+VALUES
+-- Freestyle
+(1, 'freestyle', 50, 'female', 5, 8),
+(2, 'freestyle', 50, 'male', 5, 8),
+(3, 'freestyle', 50, 'female', 9, 10),
+(4, 'freestyle', 50, 'male', 9, 10),
+(5, 'freestyle', 50, 'female', 11, 12),
+(6, 'freestyle', 50, 'male', 11, 12),
+(7, 'freestyle', 50, 'female', 13, NULL),
+(8, 'freestyle', 50, 'male', 13, NULL),
+
+-- Backstroke
+(9, 'backstroke', 50, 'female', 5, 8),
+(10, 'backstroke', 50, 'male', 5, 8),
+(11, 'backstroke', 100, 'female', 9, 10),
+(12, 'backstroke', 100, 'male', 9, 10),
+(13, 'backstroke', 100, 'female', 11, 12),
+(14, 'backstroke', 100, 'male', 11, 12),
+(15, 'backstroke', 200, 'female', 13, NULL),
+(16, 'backstroke', 200, 'male', 13, NULL),
+
+-- Breaststroke
+(17, 'breaststroke', 50, 'female', 5, 8),
+(18, 'breaststroke', 50, 'male', 5, 8),
+(19, 'breaststroke', 100, 'female', 9, 10),
+(20, 'breaststroke', 100, 'male', 9, 10),
+(21, 'breaststroke', 100, 'female', 11, 12),
+(22, 'breaststroke', 100, 'male', 11, 12),
+(23, 'breaststroke', 200, 'female', 13, NULL),
+(24, 'breaststroke', 200, 'male', 13, NULL),
+
+-- Butterfly
+(25, 'butterfly', 50, 'female', 5, 8),
+(26, 'butterfly', 50, 'male', 5, 8),
+(27, 'butterfly', 100, 'female', 9, 10),
+(28, 'butterfly', 100, 'male', 9, 10),
+(29, 'butterfly', 100, 'female', 11, 12),
+(30, 'butterfly', 100, 'male', 11, 12),
+(31, 'butterfly', 200, 'female', 13, NULL),
+(32, 'butterfly', 200, 'male', 13, NULL),
+
+-- Individual medley
+(33, 'individual medley', 100, 'female', 5, 8),
+(34, 'individual medley', 100, 'male', 5, 8),
+(35, 'individual medley', 200, 'female', 9, 10),
+(36, 'individual medley', 200, 'male', 9, 10),
+(37, 'individual medley', 200, 'female', 11, 12),
+(38, 'individual medley', 200, 'male', 11, 12),
+(39, 'individual medley', 400, 'female', 13, NULL),
+(40, 'individual medley', 400, 'male', 13, NULL);
+    
 INSERT INTO Meet
 	(MeetID, MeetName, StreetAddress, City, State, ZIP, StartDate, EndDate)
 VALUES
 	(101, 'Winter Splash Invitational', '125 Ocean Avenue', 'Los Angeles', 'CA', '90001', '2026-01-17', '2026-01-18'), 
 	(102, 'Pacific Coast Championships', '410 Irvine Center Drive', 'Irvine', 'CA', '92618', '2026-03-20', '2026-03-22'),
 	(103, 'Summer State Qualifier', '720 Harbor Boulevard', 'San Diego', 'CA', '92101', '2026-06-12', '2026-06-14');
+
 INSERT INTO Team
 	(TeamID, TeamName, StreetAddress, City, State, ZIP)
 VALUES 
 	(301, 'Pacific Wave Aquatics', '125 Ocean Avenue', 'Long Beach', 'CA', '90802'),
 	(302, 'Metro Swim Club', '410 Central Avenue', 'Los Angeles', 'CA', '90012'),
 	(303, 'Riverside Rapids', '88 Rapid Road', 'Riverside', 'CA', '92501');
+
 INSERT INTO Coach
 	(CoachID, CoachName)
 VALUES
@@ -163,13 +300,58 @@ VALUES
 	(402, 'Rachel Kim'),
 	(403, 'Michael Wilson'),
 	(404, 'Jennifer Lee');
+
 INSERT INTO Coach_Team
 	(CoachID, TeamID, JoinDate, LeaveDate)
 VALUES
 	(401, 301, '2022-08-01', NULL), 
 	(402, 302, '2023-01-01', NULL),
 	(403, 303, '2024-08-15', NULL), 
-	(404, 303, '2025-01-01', NULL);
+	(404, 303, '2025-01-01', NULL),
+    (401, 302, '2024-07-01', NULL);
+
+-- Current team memberships
+INSERT INTO Swimmer_Team
+    (SwimmerID, JoinDate, TeamID, LeaveDate)
+VALUES
+-- Team 301: Pacific Wave Aquatics
+(1,  '2024-07-01', 301, NULL),
+(2,  '2025-03-13', 301, NULL),
+(7,  '2023-09-09', 301, NULL),
+(8,  '2024-02-18', 301, NULL),
+(13, '2023-07-01', 301, NULL),
+(14, '2025-02-01', 301, NULL),
+(19, '2022-09-25', 301, NULL),
+(20, '2024-06-16', 301, NULL),
+
+-- Team 302: Metro Swim Club
+(3,  '2023-04-01', 302, NULL),
+(4,  '2025-01-01', 302, NULL),
+(9,  '2024-09-01', 302, NULL),
+(10, '2025-06-22', 302, NULL),
+(15, '2024-01-20', 302, NULL),
+(16, '2025-04-14', 302, NULL),
+(21, '2024-11-01', 302, NULL),
+(22, '2025-02-12', 302, NULL),
+
+-- Team 303: Riverside Rapids
+(5,  '2024-05-07', 303, NULL),
+(6,  '2023-09-01', 303, NULL),
+(11, '2022-11-12', 303, NULL),
+(12, '2024-10-05', 303, NULL),
+(17, '2023-05-30', 303, NULL),
+(18, '2025-08-11', 303, NULL),
+(23, '2023-12-03', 303, NULL),
+(24, '2024-07-19', 303, NULL),
+
+-- Team history
+(1, '2022-08-15', 302, '2024-06-30'),
+(4, '2023-01-10', 301, '2024-12-31'),
+(6, '2022-05-20', 302, '2023-08-31'),
+(9, '2023-03-15', 303, '2024-08-31'),
+(14, '2022-11-01', 303, '2025-01-31'),
+(21, '2023-06-10', 301, '2024-10-31');
+
 INSERT INTO Coach_Swimmer
 	(SwimmerID, CoachID)
 VALUES
@@ -178,110 +360,112 @@ VALUES
 	(3, 402),
 	(4, 402),
 	(5, 403),
-	(6, 401),
-	(7, 403),
-	(8, 402),
+	(6, 403),
+	(7, 401),
+	(8, 401),
 	(9, 401),
-	(10, 403); 
-INSERT INTO Swimmer_Team
-    (SwimmerID, JoinDate, TeamID, LeaveDate)
-VALUES
-    (1, '2025-10-20', 301, NULL),
-    (2, '2025-03-13', 301, NULL),
-    (3, '2025-04-01', 301, NULL),
-    (4, '2025-01-04', 302, NULL),
-    (5, '2025-05-07', 302, NULL),
-    (6, '2025-11-01', 302, NULL),
-    (7, '2025-09-09', 303, NULL),
-    (8, '2025-09-09', 303, NULL);
+	(10, 402),
+	(11, 403),
+	(12, 403),
+	(13, 401),
+	(14, 401),
+	(15, 402),
+	(16, 402),
+	(17, 403),
+	(18, 403),
+	(19, 401),
+	(20, 401),
+	(21, 402),
+	(22, 402),
+	(23, 403),
+	(24, 403);
+
 INSERT INTO Meet_Event
     (EventID, MeetID)
 VALUES
-    -- Winter Splash Invitational
-    (3, 101),
-    (7, 101),
-    (9, 101),
-    (10, 101),
-    -- Pacific Coast Championships
-    (3, 102),
-    (7, 102),
-    (9, 102),
-    (10, 102),
-    -- Summer State Qualifier
-    (3, 103),
-    (7, 103),
-    (9, 103),
-    (10, 103);
+   -- Meet 101
+	(1, 101),  
+	(2, 101),  
+	(11, 101),
+	(12, 101),
+
+	-- Meet 102
+	(1, 102),  
+	(2, 102),  
+	(23, 102),
+	(24, 102),
+
+	-- Meet 103
+	(1, 103),  
+	(2, 103),  
+	(27, 103),
+	(28, 103); 
+
 INSERT INTO Race
-    (SwimmerID, EventID, MeetID, Minutes, Seconds, Milliseconds, IsDisqualified)
+    (SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
 VALUES
-    -- Meet 101: Winter Splash Invitational
+    -- Meet 101, Event 1: Female 50m freestyle
+	(1, 1, 101, 38250, FALSE),
+	(3, 1, 101, 40120, FALSE),
+	(5, 1, 101, 41780, FALSE),
 
-    -- Event 3: Female 100m backstroke
-    (1, 3, 101, 1, 18, 420, FALSE),
-    (3, 3, 101, 1, 20, 155, FALSE),
-    (6, 3, 101, 1, 19, 870, FALSE),
+	-- Meet 101, Event 2: Male 50m freestyle
+	(2, 2, 101, 36500, FALSE),
+	(4, 2, 101, 38900, FALSE),
+	(6, 2, 101, 43050, FALSE),
 
-    -- Event 7: Female 1650m freestyle
-    (1, 7, 101, 18, 42, 300, FALSE),
-    (3, 7, 101, 18, 55, 120, FALSE),
-    (6, 7, 101, 19, 10, 640, FALSE),
+	-- Meet 101, Event 11: Female 100m backstroke
+	(7, 11, 101, 102300, FALSE),
+	(9, 11, 101, 107850, FALSE),
+	(11, 11, 101, 111420, FALSE),
 
-    -- Event 9: Female 50m freestyle
-    (1, 9, 101, 0, 31, 450, FALSE),
-    (3, 9, 101, 0, 32, 210, FALSE),
-    (6, 9, 101, 0, 33, 875, FALSE),
+	-- Meet 101, Event 12: Male 100m backstroke
+	(8, 12, 101, 98700, FALSE),
+	(10, 12, 101, 104250, FALSE),
+	(12, 12, 101, 109900, FALSE),
 
-    -- Event 10: Male 1000m freestyle
-    (2, 10, 101, 10, 15, 600, FALSE),
-    (4, 10, 101, 10, 2, 340, FALSE),
-    (8, 10, 101, 10, 28, 910, FALSE),
+	-- Meet 102 Event 1: Female 50m freestyle
+	(1, 1, 102, 37500, FALSE),
+	(3, 1, 102, 39400, FALSE),
+	(5, 1, 102, 40900, FALSE),
 
-    -- Meet 102: Pacific Coast Championships
+	-- Meet 102, Event 2: Male 50m freestyle
+	(2, 2, 102, 35800, FALSE),
+	(4, 2, 102, 38050, FALSE),
+	(6, 2, 102, 42100, FALSE),
 
-    -- Event 3: Female 100m backstroke
-    (1, 3, 102, 1, 17, 980, FALSE),
-    (3, 3, 102, 1, 19, 430, FALSE),
-    (6, 3, 102, 1, 18, 755, FALSE),
+	-- Meet 102, Event 23: Female 200m breaststroke
+	(19, 23, 102, 178500, FALSE),
+	(21, 23, 102, 184250, FALSE),
+	(23, 23, 102, 190800, FALSE),
 
-    -- Event 7: Female 1650m freestyle
-    (1, 7, 102, 18, 30, 225, FALSE),
-    (3, 7, 102, 18, 48, 900, FALSE),
-    (6, 7, 102, 19, 3, 510, FALSE),
+	-- Meet 102, Event 24: Male 200m breaststroke
+	(20, 24, 102, 172900, FALSE),
+	(22, 24, 102, 180600, FALSE),
+	(24, 24, 102, 188450, FALSE),
 
-    -- Event 9: Female 50m freestyle
-    (1, 9, 102, 0, 30, 875, FALSE),
-    (3, 9, 102, 0, 31, 990, FALSE),
-    (6, 9, 102, 0, 32, 640, FALSE),
+	-- Meet 103, Event 1: Female 50m freestyle
+	(1, 1, 103, 36900, FALSE),
+	(3, 1, 103, 38800, FALSE),
+	(5, 1, 103, 40250, FALSE),
 
-    -- Event 10: Male 1000m freestyle
-    (2, 10, 102, 10, 8, 450, FALSE),
-    (4, 10, 102, 9, 58, 730, FALSE),
-    (8, 10, 102, 10, 20, 115, FALSE),
+	-- Meet 103, Event 2: Male 50m freestyle
+	(2, 2, 103, 35100, FALSE),
+	(4, 2, 103, 37400, FALSE),
+	(6, 2, 103, 41500, FALSE),
 
-    -- Meet 103: Summer State Qualifier
+	-- Meet 103, Event 27: Female 100m butterfly
+	(7, 27, 103, 84200, FALSE),
+	(9, 27, 103, 88750, FALSE),
+	(11, 27, 103, 93100, FALSE),
 
-    -- Event 3: Female 100m backstroke
-    (1, 3, 103, 1, 16, 340, FALSE),
-    (3, 3, 103, 1, 18, 620, FALSE),
-    (6, 3, 103, 1, 17, 905, TRUE),
-
-    -- Event 7: Female 1650m freestyle
-    (1, 7, 103, 18, 20, 700, FALSE),
-    (3, 7, 103, 18, 35, 480, FALSE),
-    (6, 7, 103, 18, 50, 215, FALSE),
-
-    -- Event 9: Female 50m freestyle
-    (1, 9, 103, 0, 30, 110, FALSE),
-    (3, 9, 103, 0, 31, 550, FALSE),
-    (6, 9, 103, 0, 32, 325, TRUE),
-
-    -- Event 10: Male 1000m freestyle
-    (2, 10, 103, 10, 1, 800, FALSE),
-    (4, 10, 103, 9, 52, 490, FALSE),
-    (8, 10, 103, 10, 12, 670, FALSE);
+	-- Meet 103, Event 28: Male 100m butterfly
+	(8, 28, 103, 80150, FALSE),
+	(10, 28, 103, 85600, FALSE),
+	(12, 28, 103, 90850, FALSE);
     
 -- Demonstration Queries
+
 -- Query 1
 SELECT
 	S.SwimmerID,
@@ -290,9 +474,9 @@ SELECT
 	E.Stroke,
 	E.Distance,	
 	CONCAT(
-		LPAD(R.Minutes, 2, '0'), ':',
-		LPAD(R.Seconds, 2, '0'), '.',
-		LPAD(R.Milliseconds, 3, '0')
+		LPAD(FLOOR(R.RaceTimeMs / 60000), 2, '0'), ':',
+		LPAD(FLOOR(MOD(R.RaceTimeMs, 60000) / 1000), 2, '0'), '.',
+		LPAD(MOD(R.RaceTimeMs, 1000), 3, '0')
 	) AS RaceTime
 FROM Race R
 JOIN Swimmer S
@@ -303,6 +487,7 @@ JOIN `Event` E
 	ON R.EventID = E.EventID
 WHERE M.MeetID = 101
 ORDER BY S.SwimmerName, E.EventID;
+
 -- Query 2
 SELECT 
 	S.SwimmerName,
@@ -311,9 +496,9 @@ SELECT
 	E.Stroke, 
 	E.Distance,
 	CONCAT(
-		LPAD(R.Minutes, 2, '0'), ';',
-		LPAD(R.Seconds, 2, '0'), '.',
-		LPAD(R.Milliseconds, 3, '0')
+		LPAD(FLOOR(R.RaceTimeMs / 60000), 2, '0'), ':',
+		LPAD(FLOOR(MOD(R.RaceTimeMs, 60000) / 1000), 2, '0'), '.',
+		LPAD(MOD(R.RaceTimeMs, 1000), 3, '0')
 	) AS RaceTime,
 	R.IsDisqualified
 FROM Race R
@@ -325,6 +510,7 @@ JOIN `Event` E
 	ON R.EventID = E.EventID
 WHERE S.SwimmerID = 1
 ORDER BY M.StartDate DESC, E.EventID;
+
 -- Query 3
 SELECT 
 	E.EventID,
@@ -334,14 +520,8 @@ SELECT
 	E.MinAge,
 	E.MaxAge,
 	Count(*) AS TotalRaces,
-	ROUND(
-		AVG(
-			R.Minutes * 60
-			+ R.Seconds
-			+ R.Milliseconds / 1000.0
-		),
-		3
-	) AS AverageSeconds
+	ROUND(AVG(R.RaceTimeMs) / 1000.0, 3)
+		AS AverageSeconds
 FROM `Event` E
 JOIN Race R 
 	ON E.EventID = R.EventID
@@ -354,6 +534,7 @@ GROUP BY
 	E.MinAge,
 	E.MaxAge
 ORDER BY E.EventID;
+
 -- Query 4
 SELECT
 T.TeamID,
@@ -373,11 +554,11 @@ SELECT
     M.MeetName,
     E.Stroke,
     E.Distance,
-    CONCAT(
-        LPAD(R.Minutes, 2, '0'), ':',
-        LPAD(R.Seconds, 2, '0'), '.',
-        LPAD(R.Milliseconds, 3, '0')
-    ) AS RaceTime
+	CONCAT(
+		LPAD(FLOOR(R.RaceTimeMs / 60000), 2, '0'), ':',
+		LPAD(FLOOR(MOD(R.RaceTimeMs, 60000) / 1000), 2, '0'), '.',
+		LPAD(MOD(R.RaceTimeMs, 1000), 3, '0')
+	) AS RaceTime
 FROM Race R
 JOIN Swimmer S
     ON R.SwimmerID = S.SwimmerID
@@ -386,26 +567,16 @@ JOIN Meet M
 JOIN `Event` E
     ON R.EventID = E.EventID
 WHERE R.IsDisqualified = FALSE
-AND (
-    R.Minutes * 60
-    + R.Seconds
-    + R.Milliseconds / 1000.0
-) <
-(
-    SELECT AVG(
-        R2.Minutes * 60
-        + R2.Seconds
-        + R2.Milliseconds / 1000.0
-    )
-    FROM Race R2
-    WHERE R2.EventID = R.EventID
-    AND R2.MeetID = R.MeetID
-    AND R2.IsDisqualified = FALSE
-)
-ORDER BY
-    R.Minutes,
-    R.Seconds,
-    R.Milliseconds;
+AND 
+	R.RaceTimeMs < (
+		SELECT AVG(R2.RaceTimeMs)
+		FROM Race R2
+		WHERE R2.EventID = R.EventID
+		AND R2.MeetID = R.MeetID
+		AND R2.IsDisqualified = FALSE
+	)
+ORDER BY R.RaceTimeMs;
+
 -- Query 6
 SELECT
     S.SwimmerID,
@@ -415,43 +586,187 @@ SELECT
     E.Gender,
     E.MinAge,
     E.MaxAge,
-    CONCAT(
-        LPAD(R.Minutes, 2, '0'), ':',
-        LPAD(R.Seconds, 2, '0'), '.',
-        LPAD(R.Milliseconds, 3, '0')
-    ) AS RaceTime
+	CONCAT(
+		LPAD(FLOOR(R.RaceTimeMs / 60000), 2, '0'), ':',
+		LPAD(FLOOR(MOD(R.RaceTimeMs, 60000) / 1000), 2, '0'), '.',
+		LPAD(MOD(R.RaceTimeMs, 1000), 3, '0')
+	) AS RaceTime
 FROM Race R
 JOIN Swimmer S
     ON R.SwimmerID = S.SwimmerID
 JOIN `Event` E
     ON R.EventID = E.EventID
-WHERE E.Stroke = 'freestyle'
-AND E.Distance = 1000
-AND E.Gender = 'male'
-AND E.MinAge = 10
-AND E.MaxAge IS NULL
+WHERE E.EventID = 1
 AND R.IsDisqualified = FALSE
-ORDER BY
-    R.Minutes,
-    R.Seconds,
-    R.Milliseconds;
+ORDER BY R.RaceTimeMs;
+
+-- Query 7: Which swimmers have at least three valid races, and for which current team?
+SELECT
+    S.SwimmerName,
+    T.TeamName,
+    COUNT(*) AS ValidRaces
+FROM Swimmer S
+JOIN Race R
+    ON S.SwimmerID = R.SwimmerID
+JOIN Swimmer_Team ST
+    ON S.SwimmerID = ST.SwimmerID
+    AND ST.LeaveDate IS NULL
+JOIN Team T
+    ON ST.TeamID = T.TeamID
+WHERE R.IsDisqualified = FALSE
+GROUP BY
+    S.SwimmerID,
+    S.SwimmerName,
+    T.TeamName
+HAVING COUNT(*) >= 3
+ORDER BY ValidRaces DESC, S.SwimmerName;
+
+-- Query 8: What is each swimmer's personal best in each event?
+SELECT
+    S.SwimmerName,
+    E.Stroke,
+    E.Distance,
+	CONCAT(
+		LPAD(FLOOR(B.BestMs / 60000), 2, '0'), ':',
+		LPAD(FLOOR(MOD(B.BestMs, 60000) / 1000), 2, '0'), '.',
+		LPAD(MOD(B.BestMs, 1000), 3, '0')
+	) AS PersonalBest
+FROM (
+    SELECT
+        SwimmerID,
+        EventID,
+        MIN(RaceTimeMs) AS BestMs
+    FROM Race
+    WHERE IsDisqualified = FALSE
+    GROUP BY SwimmerID, EventID
+) B
+JOIN Swimmer S
+    ON B.SwimmerID = S.SwimmerID
+JOIN `Event` E
+    ON B.EventID = E.EventID
+ORDER BY E.EventID, B.BestMs;
     
 
 -- Indexes
 
 -- Easier to find personal best time for an event
 CREATE INDEX idx_swimmer_time
-ON Race (SwimmerID, EventID, isDisqualified, Time);
+ON Race (SwimmerID, EventID, isDisqualified, RaceTimeMs);
 
 -- Used to find best times in a certain event. Records or leaderboard.
 CREATE INDEX idx_event_time
-ON Race (EventID, isDisqualified, Time);
+ON Race (EventID, isDisqualified, RaceTimeMs);
 
 -- Used for meet results
 CREATE INDEX idx_meet_event_time
-ON Race (MeetID, EventID, isDisqualified, Time);
+ON Race (MeetID, EventID, isDisqualified, RaceTimeMs);
 
 -- Used for meets during a certain timeframe
 CREATE INDEX idx_meet_date
-ON Meet (StartDate, EndDate)
+ON Meet (StartDate, EndDate);
+
+-- Transaction Example: import all results for one meet
+-- All of a meet's races are saved as one unit.
+-- If only some races were saved, users might think a race was canceled or missed.
+-- Concurrency: if two people import the same meet at once, the primary key on Race
+-- makes the second import fail and roll back, so there are no duplicate or partial results.
+
+-- Part A: successful import (COMMIT)
+-- Meet used as example
+INSERT INTO Meet
+    (MeetID, MeetName, StreetAddress, City, State, ZIP, StartDate, EndDate)
+VALUES
+    (104, 'Fall Invitational', '300 Pool Lane', 'Long Beach', 'CA', '90802', '2026-10-10', '2026-10-11');
+
+INSERT INTO Meet_Event
+    (EventID, MeetID)
+VALUES
+    (1, 104),
+    (2, 104);
+
+START TRANSACTION;
+INSERT INTO Race
+    (SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
+VALUES
+    -- Event 1: Female 50m freestyle, 5-8
+    (1, 1, 104, 35900, FALSE),
+    (3, 1, 104, 37200, FALSE),
+    (5, 1, 104, 39100, FALSE),
+    -- Event 2: Male 50m freestyle, 5-8
+    (2, 2, 104, 34800, FALSE),
+    (4, 2, 104, 37600, FALSE),
+    (6, 2, 104, 41900, FALSE);
+
+COMMIT;
+
+-- Verify: all 6 races saved
+SELECT
+    S.SwimmerName,
+    E.Stroke,
+    E.Distance,
+ 	CONCAT(
+		LPAD(FLOOR(R.RaceTimeMs / 60000), 2, '0'), ':',
+		LPAD(FLOOR(MOD(R.RaceTimeMs, 60000) / 1000), 2, '0'), '.',
+		LPAD(MOD(R.RaceTimeMs, 1000), 3, '0')
+	) AS RaceTime,
+    R.IsDisqualified
+FROM Race R
+JOIN Swimmer S
+    ON R.SwimmerID = S.SwimmerID
+JOIN `Event` E
+    ON R.EventID = E.EventID
+WHERE R.MeetID = 104
+ORDER BY E.EventID, S.SwimmerName;
+
+-- Part B: canceled import (counts go from 1 and 1 to 0 and 0 after ROLLBACK)
+-- Test meet
+INSERT INTO Meet
+    (MeetID, MeetName, StreetAddress, City, State, ZIP, StartDate, EndDate)
+VALUES
+    (105, 'Canceled Import Meet', '1 Test St', 'Irvine', 'CA', '92618', '2026-11-14', '2026-11-14');
+
+INSERT INTO Meet_Event
+    (EventID, MeetID)
+VALUES
+    (1, 105);
+
+START TRANSACTION;
+INSERT INTO Race
+    (SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
+VALUES
+    (1, 1, 105, 36100, FALSE);
+
+SELECT COUNT(*) AS RacesBeforeRollback
+FROM Race 
+WHERE MeetID = 105;
+
+ROLLBACK;
+
+SELECT COUNT(*) AS RacesAfterRollback
+FROM Race 
+WHERE MeetID = 105;
+
+-- Part C: partial failure, run one statement at a time
+-- The last race fails (Error 1452); ROLLBACK removes the partial import.
+
+INSERT INTO Meet 
+	(MeetID, MeetName, StreetAddress, City, State, ZIP, StartDate, EndDate)
+VALUES 
+	(106, 'Partial Import Meet', '2 Test St', 'Irvine', 'CA', '92618', '2026-12-05', '2026-12-05');
+INSERT INTO Meet_Event 
+	(EventID, MeetID) 
+VALUES 
+	(1, 106);
+    
+START TRANSACTION;
+INSERT INTO Race 
+	(SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
+VALUES 
+	(1, 1, 106, 36000, FALSE);
+INSERT INTO Race 
+	(SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
+VALUES 
+	(999, 1, 106, 37000, FALSE);
+ROLLBACK;
+SELECT COUNT(*) FROM Race WHERE MeetID = 106;
 
