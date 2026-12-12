@@ -463,6 +463,54 @@ VALUES
 	(8, 28, 103, 80150, FALSE),
 	(10, 28, 103, 85600, FALSE),
 	(12, 28, 103, 90850, FALSE);
+
+-- Validation Testing
+-- All are commented out because it causes error and stops running
+
+-- Test 1
+-- Test for Swimmer_Team overlap
+-- INSERT INTO Swimmer_Team
+--     (SwimmerID, JoinDate, TeamID, LeaveDate)
+-- VALUES
+--     (1, '2025-01-01', 302, NULL);
+
+-- Test 2
+-- Test for race not offered at meet
+-- INSERT INTO Race
+--     (SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
+-- VALUES
+--     (1, 23, 101, 175000, FALSE);
+
+-- Test 3
+-- Test for valid RaceTimeMs
+-- INSERT INTO Race
+--     (SwimmerID, EventID, MeetID, RaceTimeMs, IsDisqualified)
+-- VALUES
+--     (1, 1, 101, 0, FALSE);
+
+-- Test 4
+-- Test that MinAge is less than MaxAge
+-- INSERT INTO Event
+--     (EventID, Stroke, Distance, Gender, MinAge, MaxAge)
+-- VALUES
+--     (41, 'backstroke', 50, 'male', 12, 10);
+
+-- Test 5
+-- Test meet StartDate and EndDate
+-- INSERT INTO Meet
+--     (MeetID, MeetName, StreetAddress, City, State, ZIP, StartDate, EndDate)
+-- VALUES
+--     (104, 'Test Meet', '123 Some Street', 'A city', 'CA',
+--      '90000', '2026-05-20', '2026-05-18');
+
+-- Test 6
+-- Test that event distance is valid (multiple of 25)
+-- Not listed as a business rule but events are multiples of 25 because of pool length
+-- INSERT INTO Event
+--     (EventID, Stroke, Distance, Gender, MinAge, MaxAge)
+-- VALUES
+--     (41, 'freestyle', 30, 'female', 9, 10);
+    
     
 -- Demonstration Queries
 
@@ -542,16 +590,16 @@ ORDER BY E.EventID;
 -- Query 4
 -- Number of swimemrs on each team
 SELECT
-T.TeamID,
-T.TeamName,
-COUNT(ST.SwimmerID) AS TotalSwimmers
+	T.TeamID,
+	T.TeamName,
+	COUNT(ST.SwimmerID) AS TotalSwimmers
 FROM Team T
 LEFT JOIN Swimmer_Team ST
 ON T.TeamID = ST.TeamID
 AND ST.LeaveDate IS NULL
 GROUP BY
-T.TeamID,
-T.TeamName
+	T.TeamID,
+	T.TeamName
 ORDER BY TotalSwimmers DESC;
 
 -- Query 5
@@ -674,6 +722,29 @@ ON Race (MeetID, EventID, isDisqualified, RaceTimeMs);
 -- Used for meets during a certain timeframe
 CREATE INDEX idx_meet_date
 ON Meet (StartDate, EndDate);
+
+-- Explain
+EXPLAIN SELECT 
+	S.SwimmerName,
+	M.MeetName,
+	M.StartDate,
+	E.Stroke, 
+	E.Distance,
+	CONCAT(
+		LPAD(FLOOR(R.RaceTimeMs / 60000), 2, '0'), ':',
+		LPAD(FLOOR(MOD(R.RaceTimeMs, 60000) / 1000), 2, '0'), '.',
+		LPAD(MOD(R.RaceTimeMs, 1000), 3, '0')
+	) AS RaceTime,
+	R.IsDisqualified
+FROM Race R
+JOIN Swimmer S
+	ON R.SwimmerID = S.SwimmerID
+JOIN Meet M
+	ON R.MeetID = M.MeetID
+JOIN `Event` E
+	ON R.EventID = E.EventID
+WHERE S.SwimmerID = 1
+ORDER BY M.StartDate DESC, E.EventID;
 
 -- Transaction Example: import all results for one meet
 -- All of a meet's races are saved as one unit.
